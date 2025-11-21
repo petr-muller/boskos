@@ -436,6 +436,32 @@ func (r *Ranch) SyncConfig(configPath string) error {
 	if err := common.ValidateConfig(config); err != nil {
 		return err
 	}
+
+	// Build resource sets from config (in-memory only, not persisted)
+	resourceSets := make(map[string]*ResourceSet)
+	for _, setConfig := range config.ResourceSets {
+		// Extract member type names from resource references
+		var memberTypes []string
+		for _, ref := range setConfig.Resources {
+			memberTypes = append(memberTypes, ref.Name)
+		}
+
+		// Create ResourceSet with LowestUtilizationStrategy
+		resourceSets[setConfig.Type] = &ResourceSet{
+			Type:              setConfig.Type,
+			MemberTypes:       memberTypes,
+			selectionStrategy: &LowestUtilizationStrategy{},
+		}
+
+		logrus.WithFields(logrus.Fields{
+			"set_type":     setConfig.Type,
+			"member_types": memberTypes,
+		}).Info("Loaded resource set from config")
+	}
+
+	// Replace resource sets map (supports config reload)
+	r.resourceSets = resourceSets
+
 	return r.Storage.SyncResources(config)
 }
 
