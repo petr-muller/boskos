@@ -503,6 +503,22 @@ func (r *Ranch) StartRequestGC(gcPeriod time.Duration) {
 	r.requestMgr.StartGC(gcPeriod)
 }
 
+// IsResourceSet returns true if the given type is a resource set.
+func (r *Ranch) IsResourceSet(rtype string) bool {
+	_, exists := r.resourceSets[rtype]
+	return exists
+}
+
+// GetResourceSetMembers returns the member types for a resource set.
+// Returns an error if the resource set does not exist.
+func (r *Ranch) GetResourceSetMembers(rtype string) ([]string, error) {
+	set, exists := r.resourceSets[rtype]
+	if !exists {
+		return nil, fmt.Errorf("resource set %s not found", rtype)
+	}
+	return set.MemberTypes, nil
+}
+
 // Metric returns a metric object with metrics filled in
 func (r *Ranch) Metric(rtype string) (common.Metric, error) {
 	metric := common.NewMetric(rtype)
