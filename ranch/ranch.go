@@ -122,7 +122,7 @@ type acquireRequestPriorityKey struct {
 
 // Acquire checks out a type of resource in certain state without an owner,
 // and move the checked out resource to the end of the resource list.
-// In: rtype - name of the target resource
+// In: rtype - name of the target resource (can be a resource set or individual resource type)
 //
 //	state - current state of the requested resource
 //	dest - destination state of the requested resource
@@ -133,6 +133,39 @@ type acquireRequestPriorityKey struct {
 //
 //	ResourceNotFound error if target type resource does not exist in target state.
 func (r *Ranch) Acquire(rType, state, dest, owner, requestID string) (*crds.ResourceObject, metav1.Time, error) {
+	logger := logrus.WithFields(logrus.Fields{
+		"type":       rType,
+		"state":      state,
+		"dest":       dest,
+		"owner":      owner,
+		"identifier": requestID,
+	})
+
+	// Check if rType is a resource set
+	if set, isSet := r.resourceSets[rType]; isSet {
+		logger.Debug("Acquiring from resource set")
+
+		// Use selection strategy to pick member type
+		selectedType, err := set.selectionStrategy.Select(r, set.MemberTypes, state)
+		if err != nil {
+			logger.WithError(err).Debug("Selection strategy failed")
+			return nil, r.now(), &ResourceNotFound{rType}
+		}
+
+		logger.WithField("selected_type", selectedType).Info("Selected member type from resource set")
+
+		// Acquire from the selected member type
+		return r.acquireResource(selectedType, state, dest, owner, requestID)
+	}
+
+	// Normal resource acquisition
+	return r.acquireResource(rType, state, dest, owner, requestID)
+}
+
+// acquireResource performs the actual resource acquisition logic for a specific resource type.
+// This is the core acquisition logic extracted to be reusable for both direct acquisition
+// and acquisition from resource sets.
+func (r *Ranch) acquireResource(rType, state, dest, owner, requestID string) (*crds.ResourceObject, metav1.Time, error) {
 	logger := logrus.WithFields(logrus.Fields{
 		"type":       rType,
 		"state":      state,
