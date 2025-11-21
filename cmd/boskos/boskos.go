@@ -205,7 +205,7 @@ func (r *configSyncReconciler) Reconcile(_ context.Context, _ reconcile.Request)
 }
 
 func addConfigSyncReconcilerToManager(mgr manager.Manager, configSync func() error, configChangeEvent <-chan event.GenericEvent) error {
-	ctrl, err := controller.New("bokos_config_reconciler", mgr, controller.Options{
+	ctrl, err := controller.New("boskos_config_reconciler", mgr, controller.Options{
 		// We reconcile the whole config, hence this is not safe to run concurrently
 		MaxConcurrentReconciles: 1,
 		Reconciler: &configSyncReconciler{
