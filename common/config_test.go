@@ -93,6 +93,139 @@ func TestValidateConfig(t *testing.T) {
 			}}},
 			expectedErrMsg: "[.0.min-count must be unset when the names property is set, .0.max-count must be unset when the names property is set]",
 		},
+		{
+			name: "Resource set type not set",
+			in: &BoskosConfig{
+				Resources: []ResourceEntry{{
+					Type:  "test-type",
+					Names: []string{"resource-1"},
+					State: "free",
+				}},
+				ResourceSets: []ResourceSet{{
+					Resources: []ResourceRef{{Name: "test-type"}},
+				}},
+			},
+			expectedErrMsg: "resource_sets[0].type: must be set",
+		},
+		{
+			name: "Duplicate resource set type",
+			in: &BoskosConfig{
+				Resources: []ResourceEntry{{
+					Type:  "test-type",
+					Names: []string{"resource-1"},
+					State: "free",
+				}},
+				ResourceSets: []ResourceSet{
+					{
+						Type:      "test-set",
+						Resources: []ResourceRef{{Name: "test-type"}},
+					},
+					{
+						Type:      "test-set",
+						Resources: []ResourceRef{{Name: "test-type"}},
+					},
+				},
+			},
+			expectedErrMsg: "resource_sets[1].type(test-set): already exists",
+		},
+		{
+			name: "Resource set type conflicts with resource type",
+			in: &BoskosConfig{
+				Resources: []ResourceEntry{{
+					Type:  "test-set",
+					Names: []string{"resource-1"},
+					State: "free",
+				}},
+				ResourceSets: []ResourceSet{{
+					Type:      "test-set",
+					Resources: []ResourceRef{{Name: "test-set"}},
+				}},
+			},
+			expectedErrMsg: "resource_sets[0].type(test-set): conflicts with resource type",
+		},
+		{
+			name: "Empty member resources",
+			in: &BoskosConfig{
+				Resources: []ResourceEntry{{
+					Type:  "test-type",
+					Names: []string{"resource-1"},
+					State: "free",
+				}},
+				ResourceSets: []ResourceSet{{
+					Type:      "test-set",
+					Resources: []ResourceRef{},
+				}},
+			},
+			expectedErrMsg: "resource_sets[0].resources: must not be empty",
+		},
+		{
+			name: "Missing member name",
+			in: &BoskosConfig{
+				Resources: []ResourceEntry{{
+					Type:  "test-type",
+					Names: []string{"resource-1"},
+					State: "free",
+				}},
+				ResourceSets: []ResourceSet{{
+					Type:      "test-set",
+					Resources: []ResourceRef{{Name: ""}},
+				}},
+			},
+			expectedErrMsg: "resource_sets[0].resources[0].name: must be set",
+		},
+		{
+			name: "Duplicate members in set",
+			in: &BoskosConfig{
+				Resources: []ResourceEntry{{
+					Type:  "test-type",
+					Names: []string{"resource-1"},
+					State: "free",
+				}},
+				ResourceSets: []ResourceSet{{
+					Type: "test-set",
+					Resources: []ResourceRef{
+						{Name: "test-type"},
+						{Name: "test-type"},
+					},
+				}},
+			},
+			expectedErrMsg: "resource_sets[0].resources[1].name(test-type): duplicate member",
+		},
+		{
+			name: "Non-existent member resource type",
+			in: &BoskosConfig{
+				Resources: []ResourceEntry{{
+					Type:  "test-type",
+					Names: []string{"resource-1"},
+					State: "free",
+				}},
+				ResourceSets: []ResourceSet{{
+					Type: "test-set",
+					Resources: []ResourceRef{
+						{Name: "non-existent-type"},
+					},
+				}},
+			},
+			expectedErrMsg: "resource_sets[0].resources[0].name(non-existent-type): references non-existent resource type",
+		},
+		{
+			name: "Dynamic resource in set",
+			in: &BoskosConfig{
+				Resources: []ResourceEntry{{
+					Type:     "dynamic-type",
+					State:    "free",
+					MaxCount: 5,
+					MinCount: 1,
+				}},
+				ResourceSets: []ResourceSet{{
+					Type: "test-set",
+					Resources: []ResourceRef{
+						{Name: "dynamic-type"},
+					},
+				}},
+			},
+			expectedErrMsg: "resource_sets[0].resources[0].name(dynamic-type): dynamic resources not supported in sets",
+		},
 	}
 
 	for _, tc := range testCases {

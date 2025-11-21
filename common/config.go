@@ -47,6 +47,7 @@ func ValidateConfig(config *BoskosConfig) error {
 		if resourceTypes[e.Type] {
 			errs = append(errs, fmt.Errorf(".%d.type.%s already exists", idx, e.Type))
 		}
+		resourceTypes[e.Type] = true
 
 		names := e.Names
 		if e.IsDRLC() {
@@ -99,6 +100,64 @@ func ValidateConfig(config *BoskosConfig) error {
 			errs = append(errs, fmt.Errorf("not enough resource of type %s for provisioning", rType))
 		}
 	}
+
+	// Validate resource sets
+	resourceSetTypes := map[string]bool{}
+	for idx, set := range config.ResourceSets {
+		// Check that resource set type is set and unique
+		if set.Type == "" {
+			errs = append(errs, fmt.Errorf("resource_sets[%d].type: must be set", idx))
+			continue
+		}
+		if resourceSetTypes[set.Type] {
+			errs = append(errs, fmt.Errorf("resource_sets[%d].type(%s): already exists", idx, set.Type))
+			continue
+		}
+		resourceSetTypes[set.Type] = true
+
+		// Check that resource set doesn't conflict with resource types
+		if resourceTypes[set.Type] {
+			errs = append(errs, fmt.Errorf("resource_sets[%d].type(%s): conflicts with resource type", idx, set.Type))
+		}
+
+		// Validate member resources
+		if len(set.Resources) == 0 {
+			errs = append(errs, fmt.Errorf("resource_sets[%d].resources: must not be empty", idx))
+			continue
+		}
+
+		seenMembers := map[string]bool{}
+		for resIdx, res := range set.Resources {
+			// Check member name is set
+			if res.Name == "" {
+				errs = append(errs, fmt.Errorf("resource_sets[%d].resources[%d].name: must be set", idx, resIdx))
+				continue
+			}
+
+			// Check for duplicate members within the set
+			if seenMembers[res.Name] {
+				errs = append(errs, fmt.Errorf("resource_sets[%d].resources[%d].name(%s): duplicate member", idx, resIdx, res.Name))
+				continue
+			}
+			seenMembers[res.Name] = true
+
+			// Check that member resource type exists
+			if !resourceTypes[res.Name] {
+				errs = append(errs, fmt.Errorf("resource_sets[%d].resources[%d].name(%s): references non-existent resource type", idx, resIdx, res.Name))
+				continue
+			}
+
+			// Check that member resource type is not dynamic (initially)
+			// Find the resource entry to check if it's DRLC
+			for _, r := range config.Resources {
+				if r.Type == res.Name && r.IsDRLC() {
+					errs = append(errs, fmt.Errorf("resource_sets[%d].resources[%d].name(%s): dynamic resources not supported in sets", idx, resIdx, res.Name))
+					break
+				}
+			}
+		}
+	}
+
 	return utilerrors.NewAggregate(errs)
 }
 
