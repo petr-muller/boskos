@@ -128,9 +128,21 @@ func (re *ResourceEntry) IsDRLC() bool {
 	return len(re.Names) == 0
 }
 
+// ResourceRef references a resource type in a set
+type ResourceRef struct {
+	Name string `json:"name"`
+}
+
+// ResourceSet defines a set of resource types that can be acquired as a group
+type ResourceSet struct {
+	Type      string        `json:"type"`
+	Resources []ResourceRef `json:"resources"`
+}
+
 // BoskosConfig defines config used by boskos server
 type BoskosConfig struct {
-	Resources []ResourceEntry `json:"resources,flow"`
+	Resources    []ResourceEntry `json:"resources,flow"`
+	ResourceSets []ResourceSet   `json:"resource_sets,omitempty"`
 }
 
 // Metric contains analytics about a specific resource type

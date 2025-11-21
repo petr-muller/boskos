@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"sigs.k8s.io/yaml"
 )
 
 func TestValidateConfig(t *testing.T) {
@@ -105,6 +106,107 @@ func TestValidateConfig(t *testing.T) {
 
 			if diff := cmp.Diff(tc.expectedErrMsg, errMsg); diff != "" {
 				t.Errorf("actual error doesn't match expected: %s", diff)
+			}
+		})
+	}
+}
+
+func TestParseConfigWithResourceSets(t *testing.T) {
+	testCases := []struct {
+		name     string
+		yaml     string
+		expected *BoskosConfig
+		wantErr  bool
+	}{
+		{
+			name: "Valid config with resource sets",
+			yaml: `
+resource_sets:
+  - type: test-set
+    resources:
+      - name: test-type-1
+      - name: test-type-2
+resources:
+  - type: test-type-1
+    names:
+      - resource-1-a
+      - resource-1-b
+    state: free
+  - type: test-type-2
+    names:
+      - resource-2-a
+      - resource-2-b
+      - resource-2-c
+    state: free
+`,
+			expected: &BoskosConfig{
+				ResourceSets: []ResourceSet{
+					{
+						Type: "test-set",
+						Resources: []ResourceRef{
+							{Name: "test-type-1"},
+							{Name: "test-type-2"},
+						},
+					},
+				},
+				Resources: []ResourceEntry{
+					{
+						Type:  "test-type-1",
+						Names: []string{"resource-1-a", "resource-1-b"},
+						State: "free",
+					},
+					{
+						Type:  "test-type-2",
+						Names: []string{"resource-2-a", "resource-2-b", "resource-2-c"},
+						State: "free",
+					},
+				},
+			},
+			wantErr: false,
+		},
+		{
+			name: "Config with resources only (no sets)",
+			yaml: `
+resources:
+  - type: test-type-1
+    names:
+      - resource-1-a
+    state: free
+`,
+			expected: &BoskosConfig{
+				Resources: []ResourceEntry{
+					{
+						Type:  "test-type-1",
+						Names: []string{"resource-1-a"},
+						State: "free",
+					},
+				},
+			},
+			wantErr: false,
+		},
+		{
+			name: "Empty config",
+			yaml: ``,
+			expected: &BoskosConfig{},
+			wantErr:  false,
+		},
+	}
+
+	for _, tc := range testCases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			var config BoskosConfig
+			err := yaml.Unmarshal([]byte(tc.yaml), &config)
+
+			if (err != nil) != tc.wantErr {
+				t.Errorf("yaml.Unmarshal() error = %v, wantErr %v", err, tc.wantErr)
+				return
+			}
+
+			if !tc.wantErr {
+				if diff := cmp.Diff(tc.expected, &config); diff != "" {
+					t.Errorf("parsed config doesn't match expected (-want +got):\n%s", diff)
+				}
 			}
 		})
 	}
