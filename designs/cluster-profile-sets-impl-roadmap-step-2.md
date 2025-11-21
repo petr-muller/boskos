@@ -12,6 +12,21 @@ Extend Boskos with a simple `resource_sets` concept where:
 - Boskos returns a lease from one of the available member resource types
 - Initial selection strategy: return a lease from the type with the lowest relative utilization
 
+## Key Architectural Note: Resource Sets are Configuration, Not State
+
+**Resource sets are purely in-memory configuration metadata:**
+- Loaded from config file on startup and during periodic config reloads
+- **No persistence required** - no CRDs, no Storage operations for sets themselves
+- Only individual resources (the members) are persisted with their states
+
+**On Boskos restart:**
+1. Parse config file `resource_sets` section
+2. Build in-memory `Ranch.resourceSets` map
+3. Query actual member resources from Storage to determine availability
+4. Ready to serve acquire requests
+
+This design keeps resource sets lightweight and aligned with the transparency principle - they're just metadata about how to group existing resources.
+
 ## Config File Format Extension
 
 Add support for `resource_sets` in the config file:
@@ -73,18 +88,19 @@ Add validation:
 
 **File:** `ranch/ranch.go`
 
-Add field to Ranch struct to track resource sets:
+Add in-memory field to Ranch struct to track resource sets (configuration only, not persisted):
 
 ```go
 type Ranch struct {
     Storage           Storage
     requestMgr        *requestManager
     resourcesTypeInfo map[string]typeInfo
-    resourceSets      map[string]*ResourceSet  // New field
+    resourceSets      map[string]*ResourceSet  // New field - in-memory config only
     // ... existing fields
 }
 
-// ResourceSet tracks a set and its member types
+// ResourceSet tracks a set and its member types (configuration metadata)
+// This is NOT persisted - it's rebuilt from config file on each reload
 type ResourceSet struct {
     Type              string
     MemberTypes       []string
@@ -92,6 +108,7 @@ type ResourceSet struct {
 }
 
 // SelectionStrategy determines which member type to provide
+// Queries actual resource states from Storage at selection time
 type SelectionStrategy interface {
     Select(ranch *Ranch, memberTypes []string, state string) (string, error)
 }
@@ -354,12 +371,13 @@ resources:
 
 ## Key Implementation Notes
 
-1. **Transparency:** Clients don't need to know they're acquiring from a set - the API remains the same
-2. **Type in Response:** The acquired resource response will contain the actual member type (e.g., `aws-1-quota`), NOT the set type (e.g., `aws-cps`)
-3. **No Recursive Sets:** Initially, resource sets can only contain individual resource types, not other sets
-4. **Simple Strategy First:** Implement only the lowest-utilization strategy; more sophisticated strategies can be added later
-5. **Metrics:** Track acquisition metrics by actual member type acquired, not by set type requested
-6. **Release Operations:** Release operations continue to work with the actual resource type (the member type that was acquired)
+1. **In-Memory Configuration Only:** Resource sets are NOT persisted - they're rebuilt from config file on startup and during periodic reloads. Only individual resources (members) are persisted via Storage/CRDs.
+2. **Transparency:** Clients don't need to know they're acquiring from a set - the API remains the same
+3. **Type in Response:** The acquired resource response will contain the actual member type (e.g., `aws-1-quota`), NOT the set type (e.g., `aws-cps`)
+4. **No Recursive Sets:** Initially, resource sets can only contain individual resource types, not other sets
+5. **Simple Strategy First:** Implement only the lowest-utilization strategy; more sophisticated strategies can be added later
+6. **Metrics:** Track acquisition metrics by actual member type acquired, not by set type requested
+7. **Release Operations:** Release operations continue to work with the actual resource type (the member type that was acquired)
 
 ## Future Extensions (Out of Scope for Step 2)
 
