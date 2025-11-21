@@ -184,7 +184,7 @@ func main() {
 	prometheus.MustRegister(metrics.NewResourcesCollector(r))
 	r.StartRequestGC(defaultRequestGCPeriod)
 
-	logrus.Info("Start Service")
+	logrus.WithField("port", *port).Info("Starting Boskos HTTP server")
 	interrupts.ListenAndServe(boskos, 5*time.Second)
 
 	// signal to the world that we're ready
