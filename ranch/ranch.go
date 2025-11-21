@@ -36,8 +36,9 @@ import (
 
 // Ranch is the place which all of the Resource objects lives.
 type Ranch struct {
-	Storage    *Storage
-	requestMgr *RequestManager
+	Storage      *Storage
+	requestMgr   *RequestManager
+	resourceSets map[string]*ResourceSet // In-memory config only - not persisted
 	//
 	now func() metav1.Time
 }
@@ -82,6 +83,22 @@ func (s StateNotMatch) Error() string {
 	return fmt.Sprintf("state mismatch - expected %v, current %v", s.expect, s.current)
 }
 
+// ResourceSet tracks a set and its member types.
+// This is configuration metadata - NOT persisted, rebuilt from config file on each reload.
+type ResourceSet struct {
+	Type              string
+	MemberTypes       []string
+	selectionStrategy SelectionStrategy
+}
+
+// SelectionStrategy determines which member type to provide when acquiring from a resource set.
+// The strategy queries actual resource states from Storage at selection time.
+type SelectionStrategy interface {
+	// Select chooses a member type from the provided list based on current resource availability.
+	// Returns the selected member type name, or an error if no suitable member is available.
+	Select(ranch *Ranch, memberTypes []string, state string) (string, error)
+}
+
 // NewRanch creates a new Ranch object.
 // In: config - path to resource file
 //
@@ -90,9 +107,10 @@ func (s StateNotMatch) Error() string {
 // Out: A Ranch object, loaded from config/storage, or error
 func NewRanch(config string, s *Storage, ttl time.Duration) (*Ranch, error) {
 	newRanch := &Ranch{
-		Storage:    s,
-		requestMgr: NewRequestManager(ttl),
-		now:        metav1.Now,
+		Storage:      s,
+		requestMgr:   NewRequestManager(ttl),
+		resourceSets: make(map[string]*ResourceSet),
+		now:          metav1.Now,
 	}
 	return newRanch, nil
 }
